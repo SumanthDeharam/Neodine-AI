@@ -187,7 +187,7 @@ if stripe == MockStripe:
 else:
     stripe.api_key = os.environ.get('STRIPE_SECRET_KEY', 'sk_test_dummy')
 
-
+ 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(100), unique=True, nullable=False)
@@ -6576,5 +6576,8 @@ app.register_blueprint(holiday_bp)
 
 
 if __name__ == "__main__":
+    with app.app_context():
+        DiningTable.query.update({'status': 'EMPTY', 'current_order_id': None})
+        db.session.commit()
     port = int(os.environ.get("PORT", 10000))
     app.run(host="0.0.0.0", port=port, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')

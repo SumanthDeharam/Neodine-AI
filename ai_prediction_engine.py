@@ -231,16 +231,16 @@ def train_and_select_model(restaurant_id):
     actual_order_dates = {o.date.date() for o in orders}
     num_actual_dates = len(actual_order_dates)
     
-    if len(orders) < 5 or num_actual_dates < 3 or not sales_by_date_item:
+    if len(orders) < 5 or not sales_by_date_item:
         print(f"[AI-PREDICT] Insufficient sales orders ({len(orders)}/5) for model training.")
         return {
             "success": True,
             "insufficient_data": True,
-            "message": "StockSense needs five orders over at least three recorded days and sales matching the active menu.",
+            "message": "StockSense needs at least 5 historical orders matching the active menu.",
             "confidence_level": "Low",
             "confidence_value": "Not calibrated",
             "table": [],
-            "alerts": [{"type": "warning", "message": "StockSense needs five orders over at least three recorded days and sales matching the active menu."}],
+            "alerts": [{"type": "warning", "message": "StockSense needs at least 5 historical orders matching the active menu."}],
             "line": {"labels": [], "datasets": []},
             "predicted_consumption": {},
             "ingredient_metrics": {},
@@ -265,11 +265,17 @@ def train_and_select_model(restaurant_id):
             oof_preds = np.zeros(len(X_all))
             val_indices_visited = set()
             
-            n_splits = max(2, min(5, num_unique_dates - 1))
-            from sklearn.model_selection import TimeSeriesSplit
-            tss = TimeSeriesSplit(n_splits=n_splits)
+            if num_unique_dates >= 3:
+                n_splits = max(2, min(5, num_unique_dates - 1))
+                from sklearn.model_selection import TimeSeriesSplit
+                tss = TimeSeriesSplit(n_splits=n_splits)
+                date_splits = list(tss.split(unique_dates))
+            elif num_unique_dates == 2:
+                date_splits = [(np.array([0]), np.array([1]))]
+            else:
+                date_splits = [(np.array([0]), np.array([0]))]
             
-            for train_date_idx, val_date_idx in tss.split(unique_dates):
+            for train_date_idx, val_date_idx in date_splits:
                 train_dates = unique_dates[train_date_idx]
                 val_dates = unique_dates[val_date_idx]
                 
