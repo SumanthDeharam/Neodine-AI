@@ -12,12 +12,6 @@ from flask import send_file
 from functools import wraps
 
 import uuid
-from sklearn.ensemble import (
-    RandomForestClassifier,
-    GradientBoostingClassifier,
-    VotingClassifier
-)
-from sklearn.linear_model import LogisticRegression  # type: ignore
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import (
     LoginManager, UserMixin, login_user,
@@ -1477,15 +1471,18 @@ with app.app_context():
     else:
         print('[MIGRATION] PostgreSQL detected — skipping SQLite PRAGMA migrations (db.create_all handles schema).')
         
-    # Auto-synchronize existing active MenuItems that currently lack recipes
+    # Auto-synchronize existing active MenuItems that currently lack recipes (single query)
     try:
-        existing_active = MenuItem.query.filter_by(status='Active').all()
+        unmapped_active = (
+            MenuItem.query
+            .outerjoin(MenuRecipe, MenuItem.id == MenuRecipe.menu_item_id)
+            .filter(MenuItem.status == 'Active', MenuRecipe.id.is_(None))
+            .all()
+        )
         synced_count = 0
-        for item in existing_active:
-            rcp_count = MenuRecipe.query.filter_by(menu_item_id=item.id).count()
-            if rcp_count == 0:
-                if auto_map_menu_item_recipes(item):
-                    synced_count += 1
+        for item in unmapped_active:
+            if auto_map_menu_item_recipes(item):
+                synced_count += 1
         if synced_count > 0:
             print(f"[AUTO-MAP] Initialized auto-mapping for {synced_count} existing menu items.")
     except Exception as _sync_err:
@@ -1591,6 +1588,9 @@ def get_or_train_ml_model(force_retrain=False):
 
     X = train_df[['Temperature', 'Rainfall']]
     y = train_df['Item']
+
+    from sklearn.ensemble import RandomForestClassifier, VotingClassifier
+    from sklearn.linear_model import LogisticRegression
 
     rf = RandomForestClassifier(n_estimators=15, max_depth=5, random_state=42)
     lr = LogisticRegression(max_iter=200, random_state=42)
