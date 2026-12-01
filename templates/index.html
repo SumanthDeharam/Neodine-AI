@@ -2236,10 +2236,10 @@
                 </div>
                 <div class="modal-bd">
                     <div class="payment-radio-group">
-                        <label><input type="radio" name="paymentType" value="Cash" checked> <span>Cash</span></label>
-                        <label><input type="radio" name="paymentType" value="Card"> <span>Card</span></label>
-                        <label><input type="radio" name="paymentType" value="UPI"> <span>UPI</span></label>
-                        <label><input type="radio" name="paymentType" value="Due"> <span>Due</span></label>
+                        <label><input type="radio" name="paymentType" value="Cash" checked onchange="setPaymentType('CASH')"> <span>Cash</span></label>
+                        <label><input type="radio" name="paymentType" value="Card" onchange="setPaymentType('CARD')"> <span>Card</span></label>
+                        <label><input type="radio" name="paymentType" value="UPI" onchange="setPaymentType('UPI')"> <span>UPI</span></label>
+                        <label><input type="radio" name="paymentType" value="Due" onchange="setPaymentType('DUE')"> <span>Due</span></label>
                     </div>
 
                     <div style="display:flex; gap:15px;">
@@ -2662,8 +2662,12 @@
         }
         document.getElementById('customerPaid').value = Math.ceil(orderTotal);
         calculateReturn();
-        // Hide UPI QR on open (reset to Cash state)
-        document.getElementById('upiQrContainer').style.display = 'none';
+        const selectedRadio = document.querySelector('input[name="paymentType"]:checked');
+        if (selectedRadio && selectedRadio.value.toUpperCase() === 'UPI') {
+            setPaymentType('UPI');
+        } else {
+            document.getElementById('upiQrContainer').style.display = 'none';
+        }
         document.getElementById('settleModal').classList.add('active');
     }
 
@@ -2695,7 +2699,8 @@
             }
         });
         pTypes.forEach(pt => pt.classList.remove('active'));
-        el.classList.add('active');
+        const targetEl = el || document.querySelector('.payment-type.' + type.toLowerCase() + '-type');
+        if (targetEl) targetEl.classList.add('active');
 
         // Show/hide UPI QR container
         const upiContainer = document.getElementById('upiQrContainer');

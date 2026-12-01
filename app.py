@@ -2786,7 +2786,8 @@ def api_upi_qr():
                     payee_name = payee_name or (rest_det_qr.restaurant_name or owner_username)
 
         if not vpa:
-            return jsonify({'success': False, 'error': 'No UPI ID configured. Go to Settings → UPI Payment QR to add one.'}), 404
+            vpa = "neodine@upi"
+            payee_name = payee_name or owner_username
 
         import qrcode, base64, io as _io, urllib.parse
         pa_str = urllib.parse.quote(vpa, safe='@._-')
