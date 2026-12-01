@@ -145,7 +145,19 @@ db = SQLAlchemy(app)
 from modules.holiday_ai.holiday_database import HolidayCalendar, HolidayPredictionHistory
 
 login_manager = LoginManager(app)
-login_manager.login_view = 'login'        
+login_manager.login_view = 'login'
+
+_SERVER_BOOT_ID = str(uuid.uuid4())
+
+@app.before_request
+def _require_current_boot_session():
+    if request.endpoint == 'static' or request.path.startswith('/static/'):
+        return
+    if current_user.is_authenticated and flask_session.get('boot_id') != _SERVER_BOOT_ID:
+        logout_user()
+        flask_session.clear()
+        if request.path not in ('/login', '/register') and not request.path.startswith('/api/'):
+            return redirect(url_for('login'))
 
 # --- Stripe Integration ---
 class MockStripeCheckoutSession:    
@@ -1934,6 +1946,7 @@ def login():
         ).first()
         if user and check_password_hash(user.password_hash, password):
             login_user(user)
+            flask_session['boot_id'] = _SERVER_BOOT_ID
             ensure_subscription(user)
             user.last_login = datetime.now(timezone.utc)
             db.session.commit()
