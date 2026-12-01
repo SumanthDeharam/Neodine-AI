@@ -82,7 +82,7 @@
 
   <!-- Add Item Modal -->
   <div class="modal-overlay" id="addMenuModal">
-      <div class="modal-box" style="max-width:500px; width:90%; text-align:left; padding:28px;">
+      <div class="modal-box" style="max-width:500px; width:90%; max-height:90vh; overflow-y:auto; text-align:left; padding:28px;">
           <h3><i class="fa-solid fa-plus"></i> Add/Edit Menu Item</h3>
           <div style="display:flex; flex-direction:column; gap:12px; margin-top:16px;">
               <input type="hidden" id="m_id">
@@ -122,7 +122,8 @@
                   <option value="__NEW__">+ Add New Category</option>
               </select>
               <input type="text" id="m_cat" placeholder="Enter New Category (e.g Burgers)" style="padding:10px; border:1px solid #cbd5e1; border-radius:8px; display:none;">
-              <input type="number" step="0.01" id="m_price" placeholder="Price (₹)" style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
+              <label for="m_price" style="font-size:12px; font-weight:600; margin-bottom:-8px;">Price *</label>
+              <input type="number" step="0.01" min="0" id="m_price" placeholder="Enter Price (e.g. 150)" required style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
               <select id="m_type" style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;">
                   <option value="Veg">Veg</option>
                   <option value="Non-Veg">Non-Veg</option>
@@ -282,7 +283,13 @@
               return;
           }
           formData.append('category', catVal);
-          formData.append('price', document.getElementById('m_price').value);
+          const priceRaw = (document.getElementById('m_price').value || '').trim();
+          const priceNum = parseFloat(priceRaw);
+          if (priceRaw === '' || isNaN(priceNum) || priceNum < 0) {
+              alert('Please enter a valid price');
+              return;
+          }
+          formData.append('price', priceNum);
           formData.append('type', document.getElementById('m_type').value);
           formData.append('description', document.getElementById('m_desc').value);
           formData.append('status', document.getElementById('m_status').value);
