@@ -1390,87 +1390,54 @@ with app.app_context():
     db.create_all()
     # Load Excel recipes into memory
     load_excel_recipes()
-    # --- Safe SQLite migration: only run PRAGMA-based migrations on SQLite ---
-    _db_uri = app.config.get('SQLALCHEMY_DATABASE_URI', '')
-    if 'sqlite' in _db_uri.lower():
-        try:
-            from sqlalchemy import text
-            with db.engine.connect() as conn:
-                cols = [row[1] for row in conn.execute(text("PRAGMA table_info(inventory)"))]
-                if 'consumed_quantity' not in cols:
-                    conn.execute(text('ALTER TABLE inventory ADD COLUMN consumed_quantity FLOAT DEFAULT 0.0'))
-                    conn.commit()
-                    print('[MIGRATION] Added consumed_quantity column to inventory table.')
+    # --- Safe cross-database column migrations (SQLite & PostgreSQL) ---
+    try:
+        from sqlalchemy import inspect, text
+        inspector = inspect(db.engine)
+        _migrations = {
+            'inventory': [
+                ('consumed_quantity', 'FLOAT DEFAULT 0.0'),
+            ],
+            'user': [
+                ('name', "VARCHAR(100) DEFAULT ''"),
+                ('phone', "VARCHAR(50) DEFAULT ''"),
+                ('profile_image', "VARCHAR(250) DEFAULT ''"),
+                ('role', "VARCHAR(50) DEFAULT 'Cashier'"),
+                ('last_login', 'TIMESTAMP'),
+                ('restaurant_owner_id', 'INTEGER'),
+            ],
+            'order': [
+                ('payment_method', "VARCHAR(50) DEFAULT 'Cash'"),
+                ('order_status', "VARCHAR(20) DEFAULT 'PENDING'"),
+                ('payment_status', "VARCHAR(20) DEFAULT 'PENDING'"),
+                ('table_num', 'INTEGER'),
+                ('waiter_note', 'VARCHAR(300)'),
+            ],
+            'subscriptions': [
+                ('subscription_start', 'TIMESTAMP'),
+                ('payment_status', "VARCHAR(30) DEFAULT 'NONE'"),
+            ],
+            'menu_recipe': [
+                ('recipe_name', 'VARCHAR(100)'),
+            ],
+            'menu_item': [
+                ('recipe_name', 'VARCHAR(100)'),
+            ],
+        }
+        with db.engine.connect() as conn:
+            for tbl_name, cols_to_add in _migrations.items():
+                if not inspector.has_table(tbl_name):
+                    continue
+                existing_cols = {c['name'] for c in inspector.get_columns(tbl_name)}
+                for col_name, col_def in cols_to_add:
+                    if col_name not in existing_cols:
+                        conn.execute(text(f'ALTER TABLE "{tbl_name}" ADD COLUMN {col_name} {col_def}'))
+                        conn.commit()
+                        print(f'[MIGRATION] Added {col_name} column to {tbl_name} table.')
+        print('[MIGRATION] Verified database table columns.')
+    except Exception as _mig_err:
+        print(f'[MIGRATION] Warning: {_mig_err}')
 
-                # User profile table safe migration
-                user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(user)"))]
-                if 'name' not in user_cols:
-                    conn.execute(text("ALTER TABLE user ADD COLUMN name VARCHAR(100) DEFAULT ''"))
-                if 'phone' not in user_cols:
-                    conn.execute(text("ALTER TABLE user ADD COLUMN phone VARCHAR(50) DEFAULT ''"))
-                if 'profile_image' not in user_cols:
-                    conn.execute(text("ALTER TABLE user ADD COLUMN profile_image VARCHAR(250) DEFAULT ''"))
-                if 'role' not in user_cols:
-                    conn.execute(text("ALTER TABLE user ADD COLUMN role VARCHAR(50) DEFAULT 'Cashier'"))
-                if 'last_login' not in user_cols:
-                    conn.execute(text("ALTER TABLE user ADD COLUMN last_login DATETIME"))
-                if 'restaurant_owner_id' not in user_cols:
-                    conn.execute(text("ALTER TABLE user ADD COLUMN restaurant_owner_id INTEGER"))
-                    conn.commit()
-                    print('[MIGRATION] Added restaurant_owner_id column to user table.')
-                conn.commit()
-                print('[MIGRATION] Verified user table columns.')
-
-                # --- Safe SQLite migration for order table ---
-                order_cols = [row[1] for row in conn.execute(text("PRAGMA table_info('order')"))]
-                if 'payment_method' not in order_cols:
-                    conn.execute(text("ALTER TABLE 'order' ADD COLUMN payment_method VARCHAR(50) DEFAULT 'Cash'"))
-                    conn.commit()
-                    print('[MIGRATION] Added payment_method column to order table.')
-                if 'order_status' not in order_cols:
-                    conn.execute(text("ALTER TABLE 'order' ADD COLUMN order_status VARCHAR(20) DEFAULT 'PENDING'"))
-                    conn.commit()
-                    print('[MIGRATION] Added order_status column to order table.')
-                if 'payment_status' not in order_cols:
-                    conn.execute(text("ALTER TABLE 'order' ADD COLUMN payment_status VARCHAR(20) DEFAULT 'PENDING'"))
-                    conn.commit()
-                    print('[MIGRATION] Added payment_status column to order table.')
-                if 'table_num' not in order_cols:
-                    conn.execute(text("ALTER TABLE 'order' ADD COLUMN table_num INTEGER"))
-                    conn.commit()
-                    print('[MIGRATION] Added table_num column to order table.')
-                if 'waiter_note' not in order_cols:
-                    conn.execute(text("ALTER TABLE 'order' ADD COLUMN waiter_note VARCHAR(300)"))
-                    conn.commit()
-                    print('[MIGRATION] Added waiter_note column to order table.')
-
-                # --- Safe SQLite migration for subscriptions table ---
-                sub_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(subscriptions)"))]
-                if 'subscription_start' not in sub_cols:
-                    conn.execute(text("ALTER TABLE subscriptions ADD COLUMN subscription_start DATETIME"))
-                    conn.commit()
-                    print('[MIGRATION] Added subscription_start column to subscriptions table.')
-                if 'payment_status' not in sub_cols:
-                    conn.execute(text("ALTER TABLE subscriptions ADD COLUMN payment_status VARCHAR(30) DEFAULT 'NONE'"))
-                    conn.commit()
-                    print('[MIGRATION] Added payment_status column to subscriptions table.')
-
-                # --- Safe SQLite migration for menu_recipe & menu_item ---
-                mr_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(menu_recipe)"))]
-                if 'recipe_name' not in mr_cols:
-                    conn.execute(text("ALTER TABLE menu_recipe ADD COLUMN recipe_name VARCHAR(100)"))
-                    conn.commit()
-                    print('[MIGRATION] Added recipe_name column to menu_recipe table.')
-                mi_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(menu_item)"))]
-                if 'recipe_name' not in mi_cols:
-                    conn.execute(text("ALTER TABLE menu_item ADD COLUMN recipe_name VARCHAR(100)"))
-                    conn.commit()
-                    print('[MIGRATION] Added recipe_name column to menu_item table.')
-        except Exception as _mig_err:
-            print(f'[MIGRATION] Warning: {_mig_err}')
-    else:
-        print('[MIGRATION] PostgreSQL detected — skipping SQLite PRAGMA migrations (db.create_all handles schema).')
-        
     # Auto-synchronize existing active MenuItems that currently lack recipes (single query)
     try:
         unmapped_active = (
@@ -1486,6 +1453,7 @@ with app.app_context():
         if synced_count > 0:
             print(f"[AUTO-MAP] Initialized auto-mapping for {synced_count} existing menu items.")
     except Exception as _sync_err:
+        db.session.rollback()
         print(f"[AUTO-MAP] Startup sync warning: {_sync_err}")
 
     # Auto-seed the default administrator account
