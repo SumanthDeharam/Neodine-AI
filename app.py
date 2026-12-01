@@ -1571,30 +1571,35 @@ def get_or_train_ml_model(force_retrain=False):
     return GLOBAL_ML_MODEL, GLOBAL_ML_CLASSES
 
 
+_WEATHER_CACHE = {}
+
 def get_weather(lat=12.9716, lon=77.5946):
+    import time
+    cache_key = (round(float(lat), 2), round(float(lon), 2))
+    cached = _WEATHER_CACHE.get(cache_key)
+    if cached and (time.time() - cached[2]) < 600:
+        return cached[0], cached[1]
     try:
         url = (
             f"https://api.open-meteo.com/v1/forecast?"
             f"latitude={lat}&longitude={lon}&current_weather=true"
         )
-        response = requests.get(url, timeout=5)
+        response = requests.get(url, timeout=2)
 
         if response.status_code == 200:
             data = response.json()
             current = data.get("current_weather", {})
-            import random
 
-            # Base temperature + realistic random variation (-2 to +2 degrees)
             temperature = current.get("temperature", 30)
-
-            # Basic rainfall logic mapping with simulated randomness
             weathercode = current.get("weathercode", 0)
             rainfall = 5 if weathercode >= 50 else 0
 
+            _WEATHER_CACHE[cache_key] = (temperature, rainfall, time.time())
             return temperature, rainfall
         return 30, 0
     except Exception as e:
         print("Weather fetch error:", e)
+        _WEATHER_CACHE[cache_key] = (30, 0, time.time())
         return 30, 0
 
 
